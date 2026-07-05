@@ -507,6 +507,28 @@ source.saveState = () => {
     });
 };
 
+source.deobfuscateBatch = (obfuscatedSignaturesArray, jsUrl) => {
+	if (!jsUrl) {
+		jsUrl = Object.keys(_cipherDecode)[0];
+	}
+	if (!jsUrl) {
+		throw new Error("No player JS URL loaded yet");
+	}
+	const resultMap = {};
+	for (const sig of obfuscatedSignaturesArray) {
+		resultMap[sig] = decodeCipher(sig, jsUrl);
+	}
+	return JSON.stringify(resultMap);
+};
+
+source.decryptUrlN = (url, jsUrl) => {
+	if (!jsUrl) {
+		jsUrl = Object.keys(_cipherDecode)[0];
+	}
+	if (!jsUrl) return url;
+	return decryptUrlN(url, jsUrl, false);
+};
+
 source.homeInitialData = undefined;
 
 //Home
@@ -8542,8 +8564,19 @@ function extractAdaptiveFormats_VideoDescriptor(adaptiveSources, jsUrl, contextD
 							}, null, "   "));   
 					}   
 					   
-					let url = decryptUrlN(y.url, jsUrl, logItag) ?? decryptUrl(y.cipher, jsUrl, logItag) ?? decryptUrl(y.signatureCipher, jsUrl, logItag);   
-					if(url.indexOf("&cpn=") < 0)   
+					let url = y.url;
+					let obfuscatedSignature = null;
+					let sigKey = "signature";
+					if (y.cipher || y.signatureCipher) {
+						const cipherQuery = parseQueryString(y.cipher || y.signatureCipher);
+						obfuscatedSignature = cipherQuery.s;
+						sigKey = cipherQuery.sp || "signature";
+						url = decodeURIComponent(cipherQuery.url);
+					}
+					if (!obfuscatedSignature && url) {
+						url = decryptUrlN(url, jsUrl, logItag);
+					}
+					if(url && url.indexOf("&cpn=") < 0)   
 							url = url + "&cpn=" + nonce;   
 
 					const duration = parseInt(Math.ceil(parseInt(y.approxDurationMs) / 1000)) ?? 0;   
@@ -8556,6 +8589,9 @@ function extractAdaptiveFormats_VideoDescriptor(adaptiveSources, jsUrl, contextD
 					return new YTVideoSource({   
 							name: prefix + y.height + "p" + (y.fps ? y.fps : "") + " " + container,   
 							url: url,   
+							obfuscatedSignature: obfuscatedSignature,
+							signatureKey: sigKey,
+							jsUrl: jsUrl,
 							width: y.width,   
 							height: y.height,   
 							duration: (!isNaN(duration)) ? duration : 0,   
@@ -8574,8 +8610,19 @@ function extractAdaptiveFormats_VideoDescriptor(adaptiveSources, jsUrl, contextD
 					const codecs = y.mimeType.substring(y.mimeType.indexOf('codecs=\"') + 8).slice(0, -1);   
 					const container = y.mimeType.substring(0, y.mimeType.indexOf(';'));   
 
-					let url = decryptUrlN(y.url, jsUrl) ?? decryptUrl(y.cipher, jsUrl) ?? decryptUrl(y.signatureCipher, jsUrl);   
-					if(url.indexOf("&cpn=") < 0)   
+					let url = y.url;
+					let obfuscatedSignature = null;
+					let sigKey = "signature";
+					if (y.cipher || y.signatureCipher) {
+						const cipherQuery = parseQueryString(y.cipher || y.signatureCipher);
+						obfuscatedSignature = cipherQuery.s;
+						sigKey = cipherQuery.sp || "signature";
+						url = decodeURIComponent(cipherQuery.url);
+					}
+					if (!obfuscatedSignature && url) {
+						url = decryptUrlN(url, jsUrl);
+					}
+					if(url && url.indexOf("&cpn=") < 0)   
 							url = url + "&cpn=" + nonce;   
 					   
 					let duration = parseInt(Math.ceil(parseInt(y.approxDurationMs) / 1000));
@@ -8591,6 +8638,9 @@ function extractAdaptiveFormats_VideoDescriptor(adaptiveSources, jsUrl, contextD
 							container: container,   
 							bitrate: y.bitrate,   
 							url: url,   
+							obfuscatedSignature: obfuscatedSignature,
+							signatureKey: sigKey,
+							jsUrl: jsUrl,
 							duration: (!isNaN(duration)) ? duration : 0,   
 							container: y.mimeType.substring(0, y.mimeType.indexOf(';')),   
 							codec: codecs,   
@@ -11292,7 +11342,7 @@ class UMPResponse {
 					case 35://Opcode35: Playbackcookie NEXT_REQUEST_POLICY
 						const opCode35 = pb.Opcode35_pb.Opcode35.deserializeBinary(segment);
 						this.playbackCookie = opCode35.getPlaybackcookie();
-						this.backOffTime = opCode35.getBackofftimems();
+						this.backOffTime = (typeof _settings !== "undefined" && _settings.bypassUMPBackoff) ? 0 : opCode35.getBackofftimems();
 						break;
 					case 36: //UStreamVideoAndFormatData?
 						break;
