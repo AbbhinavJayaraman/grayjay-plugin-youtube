@@ -7,12 +7,20 @@ const URL_CONTEXT_M = "https://m.youtube.com";
 const URL_VIDEO_NEXT = "https://www.youtube.com/youtubei/v1/next?prettyPrint=false";
 
 const URL_CHANNEL_VIDEOS = "/videos";
+const URL_CHANNEL_FEATURED = "/featured";
 const URL_CHANNEL_STREAMS = "/streams";
 const URL_CHANNEL_PLAYLISTS = "/playlists";
 const URL_CHANNEL_SHORTS = "/shorts";
+const CHANNEL_TAB_PARAMS = {
+	"/videos": "EgZ2aWRlb3PyBgQKAjoA",
+	"/shorts": "EgZzaG9ydHPyBgUKA5oBAA%3D%3D",
+	"/streams": "EgdzdHJlYW1z8gYECgJ6AA%3D%3D",
+	"/playlists": "EglwbGF5bGlzdHPyBgoKCEIGCgIQaCIA"
+};
 const URL_SEARCH_SUGGESTIONS = "https://suggestqueries-clients6.youtube.com/complete/search?client=youtube&gs_ri=youtube&ds=yt&q=";
 const URL_SEARCH = "https://www.youtube.com/youtubei/v1/search";
 const URL_BROWSE = "https://www.youtube.com/youtubei/v1/browse";
+const URL_RESOLVE = "https://www.youtube.com/youtubei/v1/navigation/resolve_url";
 const URL_BROWSE_MOBILE = "https://m.youtube.com/youtubei/v1/browse";
 const URL_NEXT = "https://www.youtube.com/youtubei/v1/next";
 const URL_NEXT_MOBILE = "https://m.youtube.com/youtubei/v1/next";
@@ -50,6 +58,9 @@ const URL_YOUTUBE_RSS = "https://www.youtube.com/feeds/videos.xml?channel_id=";
 const CIPHER_TEST_HASHES = ["99f55c01", "4eecba16", "4e51e895", "3510b6ff", "5d93cfdb", "3062cec8", "bce13099", "e237d4c5", "87644c66", "bcd893b3", "6956a038", "17ad44a3", "29a37ef6", "81567a87", "475ca5fd", "093288cd", "b7ed0796", "20830619", "4fcd6e4a", "c8dbda2a", "7795af42", "d50f54ef", "e7567ecf", "3bb1f723", "3400486c", "b22ef6e7", "a960a0cb", "178de1f2", "4eae42b1", "f98908d1", "0e6aaa83", "d0936ad4", "8e83803a", "30857836", "4cc5d082", "f2f137c6", "1dda5629", "23604418", "71547d26", "b7910ca8"];
 const CIPHER_TEST_PREFIX = "/s/player/";
 const CIPHER_TEST_SUFFIX = "/player_ias.vflset/en_US/base.js";
+function getJsUrlHash(jsUrl) {
+	return _jsUrlScripts[jsUrl] ? utility.md5String(_jsUrlScripts[jsUrl]) : jsUrl;
+}
 
 const PLATFORM = "YouTube";
 const PLATFORM_CLAIMTYPE = 2;
@@ -72,6 +83,7 @@ const REGEX_VIDEO_PLAYLIST_URL = new RegExp("https://(.*\\.)?youtube\\.com/playl
 const REGEX_VIDEO_SHOW_URL = new RegExp("https://(.*\\.)?youtube\\.com/show/([^?]*)");
 
 const REGEX_INITIAL_DATA = new RegExp("<script.*?var ytInitialData = (.*?);<\/script>");
+const REGEX_INITIAL_DATA2 = new RegExp("<script.*?id=\"yt-initial-data\".*?>({.*?)<\\/script>");
 const REGEX_INITIAL_PLAYER_DATA = new RegExp("<script.*?var ytInitialPlayerResponse = (.*?});");
 
 //TODO: Make this one more flexible/reliable. For now used as fallback if initial fails.
@@ -82,6 +94,7 @@ const REGEX_HUMAN_AGO = new RegExp("([0-9]+)\\s*([a-zA-Z]+)\\s+ago");
 const REGEX_VIEW_COUNT = new RegExp("([0-9,]+)[A-Z]? views");
 const REGEX_STREAMED = new RegExp("Streamed (.*)");
 const REGEX_SCHEDULED_FOR = new RegExp("Scheduled for (.*)");
+const REGEX_PREMIERES = new RegExp("Premieres (.*)");
 
 const REGEX_DATE_HUMAN = new RegExp("([A-Za-z]*) ([0-9]*), ([1-9][0-9][0-9][0-9])");
 const REGEX_DATE_ISO = new RegExp("([1-9][0-9][0-9][0-9])-([0-9][0-9])-([0-9][0-9])");
@@ -105,18 +118,21 @@ const IOS_APP_VERSION = "19.14.3"
 const IOS_DEVICE_VERSION = "iPhone15,4"
 const IOS_OS_VERSION = "17_4_1"
 const IOS_OS_VERSION_DETAILED = "17.4.1.21E237"
-const USER_AGENT_IOS = "com.google.ios.youtube/" + IOS_APP_VERSION + "(" + IOS_DEVICE_VERSION + "; U; CPU iOS " + IOS_OS_VERSION + " like Mac OS X; US)";
 
+const USER_AGENT_IOS = "com.google.ios.youtube/" + IOS_APP_VERSION + "(" + IOS_DEVICE_VERSION + "; U; CPU iOS " + IOS_OS_VERSION + " like Mac OS X; US)";
 const USER_AGENT_ANDROID = "com.google.android.youtube/17.31.35 (Linux; U; Android 12; US) gzip";
 const USER_AGENT_ANDROID_VR = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; en_US; Quest 3 Build/SQ3A.220605.009.A1) gzip";
 const USER_AGENT_TVHTML5_EMBED = "Mozilla/5.0 (CrKey armv7l 1.5.16041) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/31.0.1650.0 Safari/537.36";
+const USER_AGENT_VISIONOS = "com.google.visionos.youtube/1.04 (RealityDevice17,1; U; CPU visionOS 26_6_0 like Mac OS X; US) gzip";
 
 const USE_MOBILE_PAGES = true;
 const USE_ANDROID_FALLBACK = false;
 let USE_IOS_LIVE_FALLBACK = true;
+let USE_ANDROID_VR_LIVE_FALLBACK = true;
 const USE_IOS_VIDEOS_FALLBACK = true;
 const USE_ANDROID_VIDEOS_FALLBACK = true;
 const USE_ANDROID_VR_VIDEOS_FALLBACK = true;
+const USE_VISIONOS_VIDEOS_FALLBACK = true;
 const USE_TV_VIDEOS_FALLBACK = false;
 
 let USE_ABR_VIDEOS = false;
@@ -204,6 +220,21 @@ const clients = {
 			"gl":"US",
 			"utcOffsetMinutes":0
 		}
+	},
+	VISIONOS: {
+		UserAgent: USER_AGENT_VISIONOS,
+		Version: "1.04",
+		ClientName: 101,
+
+		ContextClient: {
+			"clientName": "VISIONOS",
+			"clientVersion": "1.04",
+			"deviceMake": "Apple",
+			"deviceModel": "RealityDevice17,1",
+			"userAgent": USER_AGENT_VISIONOS,
+			"osName": "visionOS",
+			"osVersion": "26.6.0"
+		} 
 	}
 }
 
@@ -217,6 +248,9 @@ const features = bridge.supportedFeatures ?? [];
 log(JSON.stringify(features));
 function canUse(feature) {
 	return features.indexOf(feature) >= 0;
+}
+function canUseNativeUMP() {
+	return !!_settings?.use_native_ump && canUse("UMPSource");
 }
 
 var _setMetadata = false;
@@ -510,17 +544,19 @@ source.saveState = () => {
 source.homeInitialData = undefined;
 
 //Home
-source.getHome = (initialDataOverride) => {
+source.getHome = (initialDataOverride, customHtml) => {
     let initialData = null;
     if(!_prefetchHomeUsed && _prefetchHomeAuth != null) {
         log("Using pre-fetched Home Page")
         initialData = _prefetchHomeAuth;
         _prefetchHomeUsed = true;
     }
-    else if(bridge.isLoggedIn())
-        initialData = requestInitialData(URL_CONTEXT_M, USE_MOBILE_PAGES, true);
-	else
-		initialData = requestInitialData(URL_HOME, USE_MOBILE_PAGES, true);
+    else {
+		const useAuth = bridge.isLoggedIn();
+		initialData = useBrowseApi() ? browseFeed("FEwhat_to_watch", useAuth) : null;
+		if(!initialData)
+			initialData = requestInitialData(useAuth ? URL_CONTEXT_M : URL_HOME, USE_MOBILE_PAGES, true, undefined, "getHome");
+	}
 	
 	if(!initialDataOverride && source.homeInitialData)
 		initialDataOverride = source.homeInitialData;
@@ -528,22 +564,43 @@ source.getHome = (initialDataOverride) => {
 		initialData = initialDataOverride;
 
 	let tabs = [];
-	tabs = extractPage_Tabs(initialData);
+	try {
+		tabs = extractPage_Tabs(initialData);
+	}
+	catch(ex) {
+		log("Failed to extract tabs");
+        if(bridge.devSubmit) bridge.devSubmit("getHome - Failed to extract tabs:" + ex?.message, (initialData) ? JSON.stringify(initialData) : "No initial data!");
+		throw ex;
+	}
 	if(tabs.length == 0) {
         if(bridge.devSubmit) bridge.devSubmit("getHome - No tabs found..", JSON.stringify(initialData));
 		throw new ScriptException("No tabs found..");
 	}
     if(tabs[0].videos.length > 0) {
-	    let pager = new RichGridPager(tabs[0], {}, USE_MOBILE_PAGES, true);
-		
-		if(initialDataOverride && initialDataOverride.responseContext)
-			pager.hasMore = false;
+		try {
+			let pager = new RichGridPager(tabs[0], {}, USE_MOBILE_PAGES, true);
+			
+			if(initialDataOverride && initialDataOverride.responseContext)
+				pager.hasMore = false;
 
-		return pager;
+			return pager;
+		}
+		catch(ex) {
+			log("Failed to parse RichGridPager");
+			if(bridge.devSubmit) bridge.devSubmit("getHome - Failed to parse RichGridPager:" + ex?.message, (initialData) ? JSON.stringify(initialData) : "No initial data!");
+			throw ex;
+		}
 	}
     else if(_settings?.fallback_home_trending) {
 		log("No results, fallback to trending.");
-        return source.getTrending();
+		try {
+			return source.getTrending();
+		}
+		catch(ex) {
+			log("Failed to getTrending");
+			if(bridge.devSubmit) bridge.devSubmit("getHome - Failed to get trending:" + ex?.message, (initialData) ? JSON.stringify(initialData) : "No initial data!");
+			throw ex;
+		}
 	}
 	else {
 		log("No results, not attempting trending.");
@@ -820,7 +877,7 @@ source.isContentDetailsUrl = (url) => {
 function ensureSts(sts, jsUrl, location = undefined) {
 	if(!sts || isNaN(sts)) {
 		//if(bridge.devSubmit) bridge.devSubmit(`prepareCipher - Failed to extract sts (${location})\n` + jsUrl, codeUsed ?? "No code fetched");
-		throw new ScriptException(`Failed to extract sts (${location}): ${jsUrl}`);
+		throw new ScriptException(`Failed to extract sts (${location}): ${getJsUrlHash(jsUrl)}`);
 	}
 }
 
@@ -993,7 +1050,7 @@ class YTSessionClient {
 		//#region Request Batch
 		let batch = http.batch();
 
-		let potToUse = (!context.playerConfig.useVideoIdPot) ? 
+		let potToUse = (context.playerConfig.useVideoIdPot) ? 
 			await tryGetPOTCustom(videoId, (pot)=>{return pot}, true) :
 			await tryGetPOT(context.bgData, (pot)=>{return pot});
 		if(context.playerConfig.useVideoIdPot) log("POT Type Used (player): Video"); else log("POT Type Used (player): Session");
@@ -1016,21 +1073,26 @@ class YTSessionClient {
 		else batch = batch.DUMMY();
 
 		//Request: iOS Streaming Data [4]
-		if(!USE_ABR_VIDEOS && !simplify)
+		if(!USE_ABR_VIDEOS && !simplify && false)
 			batch = requestIOSStreamingData(videoId, batch, context.bgData, useLogin);
 		else batch = batch.DUMMY();
 
 		//Request: Android Streaming Data [5]
-		if(!USE_ABR_VIDEOS && !simplify)
+		if(!USE_ABR_VIDEOS && !simplify && false)
 			batch = requestAndroidShortStreamingData(videoId, batch, context.bgData, useLogin);
 		else batch = batch.DUMMY();
 
 		//Request: Android VR Streaming Data [6]
-		if(!USE_ABR_VIDEOS && !simplify)
+		if(!USE_ABR_VIDEOS && !simplify && false)
 			batch = requestAndroidVRStreamingData(videoId, batch, context.bgData, useLogin);
 		else batch = batch.DUMMY();
 
-		let [respPlayerData, respInitialData, respDislikes, respDeArrow, respiOS, respAndroid, respAndroidVR] = batch.execute();
+		//Request: VisionOS Streaming Data [7]
+		if(!USE_ABR_VIDEOS && !simplify)
+			batch = requestVisionOSStreamingData(videoId, batch, context.bgData, useLogin);
+		else batch = batch.DUMMY();
+
+		let [respPlayerData, respInitialData, respDislikes, respDeArrow, respiOS, respAndroid, respAndroidVR, respVisionOS] = batch.execute();
 		//#endregion
 
 		//#region Video Data
@@ -1105,7 +1167,8 @@ class YTSessionClient {
 		}
 
 		if(!videoDetails) {
-			throw new UnavailableException("No video found for [" + videoId + "]");
+			const reason = extractText_String(playerData?.playabilityStatus?.errorScreen?.playerErrorMessageRenderer?.subreason)
+			throw new UnavailableException("No video found for [" + videoId + "]\n" + reason);
 		}
 
 		//#region Extract Streams
@@ -1174,6 +1237,37 @@ class YTSessionClient {
 				}
 				//#endregion
 
+				//#region VisionOS
+				if(!videoDetails.video && !forceUmp && USE_VISIONOS_VIDEOS_FALLBACK && respVisionOS && !!_settings.useVisionOS) {
+					if(respVisionOS.isOk) {
+						let visionOSData = JSON.parse(respVisionOS.body);
+						if(visionOSData.playerResponse)
+							visionOSData = visionOSData.playerResponse;
+
+						if(IS_TESTING)
+							console.log("VisionOS Streaming Data", visionOSData);
+
+						if(visionOSData?.streamingData?.adaptiveFormats) {
+							let newDescriptor = extractAdaptiveFormats_VideoDescriptor(visionOSData.streamingData.adaptiveFormats, context.jsUrl, contextData, "VisionOS ");
+
+							if(!canDoRequestWithBody || verifyDirectPlayback(newDescriptor)) {
+								videoDetails.video = newDescriptor;
+								if(!!_settings["showVerboseToasts"])
+									bridge.toast("Using VisionOS sources");
+							}
+							else
+								log("VISIONOS PLAYBACK VERIFICATION FAILED, FALLBACK");
+						}
+					}
+				}
+
+				if(!videoDetails.video && canUseNativeUMP()) {
+					try {
+						videoDetails.video = await extractUMP_VideoDescriptor(playerData, context.jsUrl, context.clientConfig, url, useLogin, contextData);
+					} catch(ex) {
+						log("UMP VOD descriptor failed: " + ex);
+					}
+				}
 				//#region iOS
 				if(!videoDetails.video && !forceUmp && USE_IOS_VIDEOS_FALLBACK && respiOS && !!_settings.useiOS) {
 
@@ -1198,7 +1292,6 @@ class YTSessionClient {
 				}
 				//#endregion
 
-				// - UMP
 				if(!videoDetails.video)
 					videoDetails.video = extractABR_VideoDescriptor(playerData, context.jsUrl, context.clientConfig, url, useLogin, contextData, !!_settings?.use_secondry_ump_temp);
 
@@ -1213,23 +1306,86 @@ class YTSessionClient {
 			else {
 				//#region LIVE
 
-				if(USE_IOS_LIVE_FALLBACK && !!_settings.useiOS) {
-					log("requestIOSStreamingData (hls)");
+				const primaryLive = videoDetails.live;
+				videoDetails.live = null;
+
+				if(!videoDetails.live && !forceUmp && USE_ANDROID_VR_LIVE_FALLBACK && respAndroidVR && !!_settings.useAndroidVR) {
+					if(respAndroidVR.isOk) {
+						let androidVRData = JSON.parse(respAndroidVR.body);
+						if(androidVRData.playerResponse)
+							androidVRData = androidVRData.playerResponse;
+
+						if(androidVRData?.streamingData?.hlsManifestUrl) {
+							log("Using Android VR HLS substitute");
+							const source = new HLSSource({
+								name: "HLS (Android VR)",
+								url: decryptUrlN(androidVRData?.streamingData?.hlsManifestUrl, context.jsUrl)
+							});
+							videoDetails.hls = source;
+							videoDetails.live = source;
+							videoDetails.video = new VideoSourceDescriptor([source]);
+						}
+					}
+				}
+				if(!videoDetails.live && !forceUmp && USE_VISIONOS_VIDEOS_FALLBACK && respVisionOS && !!_settings.useVisionOS) {
+					if(respVisionOS.isOk) {
+						let visionOSData = JSON.parse(respVisionOS.body);
+						if(visionOSData.playerResponse)
+							visionOSData = visionOSData.playerResponse;
+
+						if(IS_TESTING)
+							console.log("VisionOS Streaming Data", visionOSData);
+
+						if(visionOSData?.streamingData?.hlsManifestUrl) {
+							log("Using VisionOS HLS substitute");
+							const source = new HLSSource({
+								name: "HLS (VisionOS)",
+								url: decryptUrlN(visionOSData?.streamingData?.hlsManifestUrl, context.jsUrl)
+							});
+							videoDetails.hls = source;
+							videoDetails.live = source;
+							videoDetails.video = new VideoSourceDescriptor([source]);
+						}
+					}
+				}
+
+				if(!videoDetails.live) {
+					const plannedDate = videoDetails.datetime ? new Date(videoDetails.datetime * 1000) : null;
+					if(plannedDate) {
+						const diffS = Math.floor((plannedDate.getTime() - (new Date()).getTime()) / 1000);
+						if(diffS > (-60*60)) {
+							videoDetails.video = new VideoSourceDescriptor([]);
+							return videoDetails;
+						}
+					}
+				}
+
+				if(!videoDetails.live && canUseNativeUMP()) {
+					try {
+						const umpDescriptor = await extractUMP_VideoDescriptor(playerData, context.jsUrl, context.clientConfig, url, useLogin, contextData);
+						if(umpDescriptor && ((umpDescriptor.videoSources?.length ?? 0) > 0)) {
+							videoDetails.video = umpDescriptor;
+							videoDetails.hls = null;
+							videoDetails.dash = null;
+							return videoDetails;
+						}
+						log("UMP live descriptor empty (useLogin=" + useLogin + ")");
+					} catch(ex) {
+						log("UMP live descriptor failed: " + ex);
+					}
+				}
+
+				if(!videoDetails.live && !forceUmp && USE_IOS_LIVE_FALLBACK && !!_settings.useiOS) {
 					const iosDataResp = respiOS ?? requestIOSStreamingData(videoDetails.id.value);
-						
 					if(iosDataResp.isOk) {
 						const iosData = JSON.parse(iosDataResp.body);
-						if(IS_TESTING)
-							console.log("IOS Streaming Data", iosData);
 						if(iosData?.streamingData?.hlsManifestUrl) {
 							log("Using iOS HLS substitute");
-							log("HLS Url: " + iosData?.streamingData?.hlsManifestUrl);
 							const source = new HLSSource({
 								name: "HLS (IOS)",
 								url: decryptUrlN(iosData?.streamingData?.hlsManifestUrl, context.jsUrl)
 							});
-
-							videoDetails.hls = source
+							videoDetails.hls = source;
 							videoDetails.live = source;
 							videoDetails.video = new VideoSourceDescriptor([source]);
 						}
@@ -1237,45 +1393,27 @@ class YTSessionClient {
 					else
 						bridge.toast("Failed to get iOS stream data");
 				}
-				else {
-					if(!videoDetails.live) {
-						console.log(videoDetails);
-						const plannedDate = videoDetails.datetime ? new Date(videoDetails.datetime * 1000) : null
-						if(plannedDate) {
-							console.log("Airing on ", plannedDate);
 
-							const diffS = Math.floor((plannedDate.getTime() - (new Date()).getTime()) / 1000);
-
-							if(diffS > (-60*60)) {
-								let diffHuman = "";
-								if(diffS > 0) {
-									if(diffS < 60) diffHuman = " (expected in " + diffS + "s)";
-									else if(diffS < 60 * 60) diffHuman = " (expected in " + Math.floor(diffS / (60)) + "m)";
-									else if(diffS < 60 * 60 * 24) diffHuman = " (expected in " + Math.floor(diffS / (60*60)) + "h)";
-									else if(diffS > 0) diffHuman = " (expected in " + (diffS / Math.floor(60*60*24)) + " days)";
-								}
-								const diff = plannedDate
-								videoDetails.video = new VideoSourceDescriptor([])
-								return videoDetails;
-								//throw new UnavailableException("Video not available yet" + diffHuman);
-							}
-						}
-						throw new ScriptException("No handling for live videos without iOS implemented");
+				if(!videoDetails.live) {
+					if(primaryLive) {
+						videoDetails.hls = videoDetails.hls ?? primaryLive;
+						videoDetails.live = primaryLive;
+						videoDetails.video = new VideoSourceDescriptor([primaryLive]);
 					}
-					if(!!_settings.use_html5_livestreams_pot) {
-						let liveStreamPot = (!context.playerConfig.useVideoIdPot) ? 
-							await tryGetPOTCustom(videoId, (pot)=>{return pot}, true) :
-							await tryGetPOT(context.bgData, (pot)=>{return pot});
-
-							
-						log("HLS Url: " + videoDetails.live.url);
-						const updatedUrl = decryptUrlN(videoDetails.live.url, context.jsUrl)
-						log("HLS Url (Decrypted): " + updatedUrl);
-						videoDetails.live.url = updatedUrl + "?pot=" + liveStreamPot;
-					}
+					else
+						throw new ScriptException("No handling for live videos");
 				}
 
-				
+				if(!!_settings.use_html5_livestreams_pot) {
+					let liveStreamPot = (context.playerConfig.useVideoIdPot) ?
+						await tryGetPOTCustom(videoId, (pot)=>{return pot}, true) :
+						await tryGetPOT(context.bgData, (pot)=>{return pot});
+					log("HLS Url: " + videoDetails.live.url);
+					const updatedUrl = decryptUrlN(videoDetails.live.url, context.jsUrl);
+					log("HLS Url (Decrypted): " + updatedUrl);
+					videoDetails.live.url = updatedUrl + "?pot=" + liveStreamPot;
+				}
+
 				if(!videoDetails.video)
 					videoDetails.video = new VideoSourceDescriptor([]);
 				//#endregion
@@ -1330,13 +1468,21 @@ class YTSessionClient {
 			}
 		}
 
+		if(_settings?.notifyAIContent && videoDetails?.isAI) {
+			bridge.toast("AI Marked Content:\n" + videoDetails.name);
+		}
+
 		log("getContentDetails Succeeded");
 		return videoDetails;
 	}
 }
 source.YTSessionClient = YTSessionClient;
 function extractVideoPlayerData_VideoDetails(playerData, jsUrl, contextData) {
-	if(!playerData?.videoDetails) return null;
+	if(!playerData?.videoDetails){ 
+		if(bridge.devSubmit && playerData)
+			bridge.devSubmit("extractVideoPlayerData_VideoDetails - No video found for " + contextData?.videoId, JSON.stringify(playerData));
+		return null;
+	}
 
 	if (IS_TESTING) {
 		console.log("playerData:", playerData);
@@ -2516,6 +2662,14 @@ function extractVideoDetailsInitialData_TwoColumn_Metadata(initialData, knownDat
 
 					video.datetime = date;
 				}
+
+				if(renderer.badges && renderer.badges.length) {
+					for(let badge of renderer.badges) {
+						if(badge?.metadataBadgeRenderer?.label == "AI") {
+							video.isAI = true;
+						}
+					}
+				}
 			},
 			videoSecondaryInfoRenderer(renderer) {
 				if (renderer.owner.videoOwnerRenderer)
@@ -3075,7 +3229,9 @@ source.isChannelUrl = (url) => {
 		REGEX_VIDEO_CHANNEL_URL4.test(url);
 };
 source.getChannel = (url) => {
-	const initialData = requestInitialData(url);
+	const initialData = useBrowseApi() ?
+		browseChannel(getChannelBrowseId(url), null) :
+		requestInitialData(url);
 	if(!initialData)
 	    throw new ScriptException("No channel data found for: " + url);
 	return extractChannel_PlatformChannel(initialData, url);
@@ -3109,6 +3265,7 @@ function filterChannelUrl(url) {
 }
 source.getChannelContents = (url, type, order, filters) => {
 	let targetTab = null;
+	let targetSuffix = null;
 	url = filterChannelUrl(url);
 
 	if(!!_settings?.channelRssOnly) {
@@ -3124,19 +3281,19 @@ source.getChannelContents = (url, type, order, filters) => {
 		case "":
 		case Type.Feed.Videos:
 			targetTab = "Videos";
-			url = url + URL_CHANNEL_VIDEOS;
+			targetSuffix = URL_CHANNEL_VIDEOS;
 			break;
 		case Type.Feed.Streams:
 			targetTab = "Live";
-			url = url + URL_CHANNEL_STREAMS;
+			targetSuffix = URL_CHANNEL_STREAMS;
 			break;
 		case Type.Feed.Live:
 			targetTab = "Home";
-			url = url;
+			targetSuffix = URL_CHANNEL_FEATURED;
 			break;
 		case Type.Feed.Shorts:
 			targetTab = "Shorts";
-			url = url + URL_CHANNEL_SHORTS;
+			targetSuffix = URL_CHANNEL_SHORTS;
 			break;
 		default:
 			throw new ScriptException("Unsupported type: " + type);
@@ -3146,7 +3303,10 @@ source.getChannelContents = (url, type, order, filters) => {
 	if(useAuth)
 		log("USING AUTH FOR CHANNEL");
 
-	const initialData = requestInitialData(url, useAuth, useAuth);
+	const browseId = useBrowseApi() ? getChannelBrowseId(url, useAuth) : null;
+	const initialData = browseId ?
+		browseChannelTab(browseId, targetSuffix, useAuth) :
+		requestInitialData(url + (targetSuffix == URL_CHANNEL_FEATURED ? "" : targetSuffix), useAuth, useAuth);
 	if(!initialData)
 	    throw new ScriptException("No channel data found for: " + url);
 	
@@ -3161,7 +3321,7 @@ source.getChannelContents = (url, type, order, filters) => {
 		allowShorts: type == Type.Feed.Shorts
 	};
 	const tabs = extractPage_Tabs(initialData, contextData);
-	const tab = tabs.find(x=>x.title == targetTab);
+	const tab = browseId ? tabs[0] : tabs.find(x=>x.title == targetTab);
 	if(!tab) 
 		return new VideoPager([], false);
 	if(IS_TESTING)
@@ -3179,7 +3339,7 @@ source.getChannelContents = (url, type, order, filters) => {
 		return new VideoPager([], false);
 	}
 	//throw new ScriptException("Could not find tab: " + targetTab);
-	log("Channel Result Count: " + tab?.videos?.length)
+	log("Channel Result Count: " + tab?.videos?.length);
 	return new RichGridPager(tab, contextData, useAuth, useAuth);
 };
 
@@ -3190,7 +3350,10 @@ source.getChannelPlaylists = (url) => {
 	if(useAuth)
 		log("USING AUTH FOR CHANNEL");
 
-	const initialData = requestInitialData(url + URL_CHANNEL_PLAYLISTS, useAuth, useAuth);
+	const browseId = useBrowseApi() ? getChannelBrowseId(url, useAuth) : null;
+	const initialData = browseId ?
+		browseChannelTab(browseId, URL_CHANNEL_PLAYLISTS, useAuth) :
+		requestInitialData(url + URL_CHANNEL_PLAYLISTS, useAuth, useAuth);
 	if(!initialData)
 	    throw new ScriptException("No channel data found for: " + url);
 	const channel = extractChannel_PlatformChannel(initialData, url);
@@ -3199,7 +3362,7 @@ source.getChannelPlaylists = (url) => {
 	};
 	const tabs = extractPage_Tabs(initialData, contextData);
 	
-	const tab = tabs.find(x=>x.title == targetTab);
+	const tab = browseId ? tabs[0] : tabs.find(x=>x.title == targetTab);
 	if(!tab) 
 		return new PlaylistPager([], false);
 
@@ -3249,18 +3412,28 @@ source.peekChannelContents = function(url, type, allowChannelFetch) {
 
     for(let entry of entryNodes) {
         const group = entry.children.find(x=>x.name == 'media:group');
-        const community = group.children.find(x=>x.name == "media:community");
+		let thumbnail = group.children.find(x=>x.name == 'media:thumbnail');
+        let community = group.children.find(x=>x.name == 'media:community');
+
+		if(!thumbnail)
+			thumbnail = findTag(group, "media:thumbnail");
+		if(!community)
+			community = findTag(group, "media:community");
+
+		let statistics = community?.children?.find(x=>x.name == "media:statistics");
+		if(!statistics && community)
+			statistics = findTag(community, "media:statistics");
 
         videos.push(new PlatformVideo({
 			id: new PlatformID(PLATFORM, entry.children.find(x=>x.name == 'yt:videoid').value, config.id),
 			name: escapeUnicode(group.children.find(x=>x.name == 'media:title').value),
 			thumbnails: new Thumbnails([
-			    new Thumbnail(group.children.find(x=>x.name == 'media:thumbnail')?.attributes["url"], 1)
+			    new Thumbnail(thumbnail?.attributes["url"], 1)
 			]),
 			author: author,
 			uploadDate: parseInt(new Date(entry.children.find(x=>x.name == "updated").value).getTime() / 1000),
 			duration: 0,
-			viewCount: parseInt(community.children.find(x=>x.name == "media:statistics").attributes["views"]) ?? 0,
+			viewCount: (statistics) ? (parseInt(statistics.attributes["views"]) ?? 0) : 0,
 			url: entry.children.find(x=>x.name == "link").attributes["href"],
 			isLive: false
 		}));
@@ -3268,6 +3441,18 @@ source.peekChannelContents = function(url, type, allowChannelFetch) {
 
     return videos;
 };
+function findTag(node, tagName) {
+	if(node.name == tagName)
+		return node;
+	if(!node.children)
+		return undefined;
+	for(let child of node.children) {
+		const found = findTag(child, tagName);
+		if(found)
+			return found;
+	}
+	return undefined;
+}
 
 source.searchPlaylists = function(query, type, order, filters) {
     const data = requestSearch(query, false, SEARCH_PLAYLISTS_PARAM);
@@ -3289,190 +3474,201 @@ source.getPlaylist = function (url) {
 	const matchShow = url.match(REGEX_VIDEO_SHOW_URL);
 	const isShow = !!matchShow;
 
-	const initialData = requestInitialData(url, USE_MOBILE_PAGES && !isShow, true);
-	const contents = initialData.contents;
+	const urlPlaylistId = (useBrowseApi() && !isShow) ? extractPlaylistIdFromUrl(url) : null;
+	const initialData = urlPlaylistId ?
+		browseFeed("VL" + urlPlaylistId, bridge.isLoggedIn()) :
+		requestInitialData(url, USE_MOBILE_PAGES && !isShow, true);
 
-	if(isShow)
-		return extractShow_Playlist(url, initialData);
+	try {
+		const contents = initialData.contents;
 
-	if(IS_TESTING)
-	    console.log("Initial data", initialData);
+		if(isShow)
+			return extractShow_Playlist(url, initialData);
 
-    const playlistHeaderRenderer1 = initialData?.header?.playlistHeaderRenderer;
-	const playlistHeaderRenderer2 = initialData?.header?.pageHeaderRenderer;
-	let author = undefined;
-	let title = undefined;
-	let videoCount = undefined;
-	let playlistId = (isShow) ? matchShow[1] : undefined;
-    if(playlistHeaderRenderer1) {
-		title = extractText_String(playlistHeaderRenderer1.title);
-		author = extractRuns_AuthorLink(playlistHeaderRenderer1?.ownerText?.runs);
-		videoCount = extractFirstNumber_Integer(extractText_String(playlistHeaderRenderer1?.numVideosText));
-		playlistId = playlistId ?? playlistHeaderRenderer1?.playlistId;
-    }
-	else if(playlistHeaderRenderer2) {
-		title = playlistHeaderRenderer2.pageTitle
+		if(IS_TESTING)
+			console.log("Initial data", initialData);
 
-		const actions = playlistHeaderRenderer2?.pageHeaderViewModel?.actions?.flexibleActionsViewModel?.actionsRows;
-		if(actions) {
-			for(let action of actions){
-				for(let subAction of action.actions) {
-					if(subAction.buttonViewModel?.onTap?.innertubeCommand?.watchEndpoint?.playlistId) {
-						playlistId = playlistId ?? subAction.buttonViewModel?.onTap?.innertubeCommand?.watchEndpoint?.playlistId;
+		const playlistHeaderRenderer1 = initialData?.header?.playlistHeaderRenderer;
+		const playlistHeaderRenderer2 = initialData?.header?.pageHeaderRenderer;
+		let author = undefined;
+		let title = undefined;
+		let videoCount = undefined;
+		let playlistId = (isShow) ? matchShow[1] : undefined;
+		if(playlistHeaderRenderer1) {
+			title = extractText_String(playlistHeaderRenderer1.title);
+			author = extractRuns_AuthorLink(playlistHeaderRenderer1?.ownerText?.runs);
+			videoCount = extractFirstNumber_Integer(extractText_String(playlistHeaderRenderer1?.numVideosText));
+			playlistId = playlistId ?? playlistHeaderRenderer1?.playlistId;
+		}
+		else if(playlistHeaderRenderer2) {
+			title = playlistHeaderRenderer2.pageTitle
+
+			const actions = playlistHeaderRenderer2?.pageHeaderViewModel?.actions?.flexibleActionsViewModel?.actionsRows;
+			if(actions) {
+				for(let action of actions){
+					for(let subAction of action.actions) {
+						if(subAction.buttonViewModel?.onTap?.innertubeCommand?.watchEndpoint?.playlistId) {
+							playlistId = playlistId ?? subAction.buttonViewModel?.onTap?.innertubeCommand?.watchEndpoint?.playlistId;
+						}
+						if(playlistId)
+							break;
 					}
 					if(playlistId)
 						break;
 				}
-				if(playlistId)
-					break;
 			}
-		}
 
-		const metaDataRows = playlistHeaderRenderer2?.content?.pageHeaderViewModel?.metadata?.contentMetadataViewModel?.metadataRows;
-		if(!metaDataRows)
-			throw new ScriptException("No playlist header found");
-			
-		for(let row of metaDataRows) {
-			if(row.metadataParts) {
-				for(let part of row.metadataParts) {
-					if(part.avatarStack?.avatarStackViewModel) {
-						let model = part.avatarStack?.avatarStackViewModel
-						let authorName = model?.text?.content?.trim();
-						let authorThumbnail = 
-							(model.avatars && model.avatars.length > 0) ?
-								model.avatars[0].avatarViewModel?.image?.sources[0].url :
-								undefined;
-						let authorId = 
-							(model.text.commandRuns && model.text.commandRuns.length > 0) ?
-								model.text.commandRuns[0].onTap?.innertubeCommand?.browseEndpoint?.browseId :
-								undefined;
-						let authorUrl = authorId ? URL_CHANNEL_BASE + authorId : undefined;
-						
-						author = new PlatformAuthorLink(new PlatformID(PLATFORM, null, config?.id, PLATFORM_CLAIMTYPE), authorName, authorUrl, authorThumbnail);
+			const metaDataRows = playlistHeaderRenderer2?.content?.pageHeaderViewModel?.metadata?.contentMetadataViewModel?.metadataRows;
+			if(!metaDataRows)
+				throw new ScriptException("No playlist header found");
+				
+			for(let row of metaDataRows) {
+				if(row.metadataParts) {
+					for(let part of row.metadataParts) {
+						if(part.avatarStack?.avatarStackViewModel) {
+							let model = part.avatarStack?.avatarStackViewModel
+							let authorName = model?.text?.content?.trim();
+							let authorThumbnail = 
+								(model.avatars && model.avatars.length > 0) ?
+									model.avatars[0].avatarViewModel?.image?.sources[0].url :
+									undefined;
+							let authorId = 
+								(model.text.commandRuns && model.text.commandRuns.length > 0) ?
+									model.text.commandRuns[0].onTap?.innertubeCommand?.browseEndpoint?.browseId :
+									undefined;
+							let authorUrl = authorId ? URL_CHANNEL_BASE + authorId : undefined;
 							
-						if(author)
-							break;
-					}
-					else if(part.text) {
-						const partText = part.text.content;
-						if(partText && !videoCount && /[0-9]+ videos?/.test(partText)) {
-							videoCount = extractFirstNumber_Integer(partText);
+							author = new PlatformAuthorLink(new PlatformID(PLATFORM, null, config?.id, PLATFORM_CLAIMTYPE), authorName, authorUrl, authorThumbnail);
+								
+							if(author)
+								break;
+						}
+						else if(part.text) {
+							const partText = part.text.content;
+							if(partText && !videoCount && /[0-9]+ videos?/.test(partText)) {
+								videoCount = extractFirstNumber_Integer(partText);
+							}
 						}
 					}
 				}
+				if(author && videoCount)
+					break;
 			}
-			if(author && videoCount)
-				break;
 		}
-	}
-	else 
-		throw new ScriptException("No playlist header found");
+		else 
+			throw new ScriptException("No playlist header found");
 
 
-	if(IS_TESTING)
-	    console.log("initialData", initialData);
+		if(IS_TESTING)
+			console.log("initialData", initialData);
 
-    const renderer = initialData?.contents?.singleColumnBrowseResultsRenderer ?? initialData?.contents?.twoColumnBrowseResultsRenderer;
-    if(renderer) {
-        if(!renderer.tabs) {
-            throw new ScriptException("No tabs found");
-            return null;
-        }
-        const tab = renderer.tabs[0];
-        const tabRenderer = tab.tabRenderer;
-        const playlistList = findRenderer(tab, "playlistVideoListRenderer");
-		const videos = [];
-		let videoPager = undefined;
-        if(playlistList && playlistList.contents) {
-            //throw new ScriptException("playlistVideoListRenderer not found");
-            //return null;
-		
-			let continuationToken = null;
-			for(let playlistRenderer of playlistList.contents) {
-				switchKey(playlistRenderer, {
-					playlistVideoRenderer(renderer) {
-						const video = extractPlaylistVideoRenderer_Video(renderer);
-						if(video)
-							videos.push(video);
-					},
-					continuationItemRenderer(continueRenderer) {
-						continuationToken = continueRenderer?.continuationEndpoint?.continuationCommand?.token;
-					}
-				});
+		const renderer = initialData?.contents?.singleColumnBrowseResultsRenderer ?? initialData?.contents?.twoColumnBrowseResultsRenderer;
+		if(renderer) {
+			if(!renderer.tabs) {
+				throw new ScriptException("No tabs found");
+				return null;
 			}
+			const tab = renderer.tabs[0];
+			const tabRenderer = tab.tabRenderer;
+			const playlistList = findRenderer(tab, "playlistVideoListRenderer");
+			const videos = [];
+			let videoPager = undefined;
+			if(playlistList && playlistList.contents) {
+				//throw new ScriptException("playlistVideoListRenderer not found");
+				//return null;
+			
+				let continuationToken = null;
+				for(let playlistRenderer of playlistList.contents) {
+					switchKey(playlistRenderer, {
+						playlistVideoRenderer(renderer) {
+							const video = extractPlaylistVideoRenderer_Video(renderer);
+							if(video)
+								videos.push(video);
+						},
+						continuationItemRenderer(continueRenderer) {
+							continuationToken = continueRenderer?.continuationEndpoint?.continuationCommand?.token;
+						}
+					});
+				}
 
-			//Fallback for old apps
-			if(!bridge.buildVersion || bridge.buildVersion < 245) {
-				log("Using legacy remote playlist (all videos first page)");
-				while (continuationToken) {
-					const newData = validateContinuation(()=>requestBrowse({
-						continuation: continuationToken
-					}, USE_MOBILE_PAGES, true));
+				//Fallback for old apps
+				if(!bridge.buildVersion || bridge.buildVersion < 245) {
+					log("Using legacy remote playlist (all videos first page)");
+					while (continuationToken) {
+						const newData = validateContinuation(()=>requestBrowse({
+							continuation: continuationToken
+						}, USE_MOBILE_PAGES, true));
 
-					if (newData.length < 1) {
-						break;
-					}
+						if (newData.length < 1) {
+							break;
+						}
 
-					continuationToken = null;
-					for(let playlistRenderer of newData) {
-						switchKey(playlistRenderer, {
-							playlistVideoRenderer(renderer) {
-								const video = extractPlaylistVideoRenderer_Video(renderer);
-								if(video)
-									videos.push(video);
-							},
-							continuationItemRenderer(continueRenderer) {
-								continuationToken = continueRenderer?.continuationEndpoint?.continuationCommand?.token;
-							}
-						});
+						continuationToken = null;
+						for(let playlistRenderer of newData) {
+							switchKey(playlistRenderer, {
+								playlistVideoRenderer(renderer) {
+									const video = extractPlaylistVideoRenderer_Video(renderer);
+									if(video)
+										videos.push(video);
+								},
+								continuationItemRenderer(continueRenderer) {
+									continuationToken = continueRenderer?.continuationEndpoint?.continuationCommand?.token;
+								}
+							});
+						}
 					}
 				}
-			}
-			videoPager = new PlaylistVideoPager(videos, continuationToken);
-		}
-		else {
-			const richGridRenderer = findRenderer(tab, "richGridRenderer");
-			if(richGridRenderer) {
-				const richGridShelves = extractRichGridRenderer_Shelves(richGridRenderer, {allowShorts: true, allowNoAuthor: true});
-				videoPager = new RichGridPager(richGridShelves, {}, USE_MOBILE_PAGES, true);
+				videoPager = new PlaylistVideoPager(videos, continuationToken);
 			}
 			else {
-				const sectionList = tab?.tabRenderer?.content?.sectionListRenderer;
-				if(sectionList?.contents) {
-					const result = extractSectionListRenderer_Sections(sectionList);
-					const continuationToken = result.continuation?.token ?? result.subContinuations?.[0];
-					if(result.videos.length > 0 || continuationToken)
-						videoPager = new PlaylistVideoPager(result.videos, continuationToken);
+				const richGridRenderer = findRenderer(tab, "richGridRenderer");
+				if(richGridRenderer) {
+					const richGridShelves = extractRichGridRenderer_Shelves(richGridRenderer, {allowShorts: true, allowNoAuthor: true});
+					videoPager = new RichGridPager(richGridShelves, {}, USE_MOBILE_PAGES, true);
 				}
-				if(!videoPager)
-					throw new ScriptException("No content found for playlist");
+				else {
+					const sectionList = tab?.tabRenderer?.content?.sectionListRenderer;
+					if(sectionList?.contents) {
+						const result = extractSectionListRenderer_Sections(sectionList);
+						const continuationToken = result.continuation?.token ?? result.subContinuations?.[0];
+						if(result.videos.length > 0 || continuationToken)
+							videoPager = new PlaylistVideoPager(result.videos, continuationToken);
+					}
+					if(!videoPager)
+						throw new ScriptException("No content found for playlist");
+				}
 			}
-		}
 
-		let thumbnail = null;
-		if(videos && videos.length > 0 && 
-			videos[0].thumbnails?.sources && 
-			videos[0].thumbnails.sources.length > 0)
-			thumbnail = videos[0].thumbnails.sources[videos[0].thumbnails.sources.length - 1].url;
+			let thumbnail = null;
+			if(videos && videos.length > 0 && 
+				videos[0].thumbnails?.sources && 
+				videos[0].thumbnails.sources.length > 0)
+				thumbnail = videos[0].thumbnails.sources[videos[0].thumbnails.sources.length - 1].url;
+				
+			if(!author && videos && videos.length > 0 && videos.filter(x=>x.author.url != videos[0].author.url).length == 0) {
+				//Assume author = video owner if all videos by same & author null
+				author = videos[0].author;
+			}
 			
-		if(!author && videos && videos.length > 0 && videos.filter(x=>x.author.url != videos[0].author.url).length == 0) {
-			//Assume author = video owner if all videos by same & author null
-			author = videos[0].author;
+			return new PlatformPlaylistDetails({
+				url: url,
+				id: new PlatformID(PLATFORM, playlistId, config.id),
+				author: author,
+				name: title,
+				thumbnail: thumbnail,
+				videoCount: videoCount,
+				contents: videoPager
+			});
 		}
-		
-        return new PlatformPlaylistDetails({
-            url: url,
-			id: new PlatformID(PLATFORM, playlistId, config.id),
-			author: author,
-            name: title,
-            thumbnail: thumbnail,
-            videoCount: videoCount,
-            contents: videoPager
-        });
-    }
-	else
-		throw new ScriptException("No playlist renderer found?");
-    return null;
+		else
+			throw new ScriptException("No playlist renderer found?");
+		return null;
+	}
+	catch(ex) {
+		log("Failed to getPlaylist");
+		if(bridge.devSubmit) bridge.devSubmit("getPlaylist - Failed getPlaylist for [" + url +"]: " + ex?.message, (initialData) ? JSON.stringify(initialData) : "No initial data!");
+		throw ex;
+	}
 };
 
 function extractShow_Playlist(url, initialData) {
@@ -3684,8 +3880,12 @@ source.getUserSubscriptions = function() {
 		throw new ScriptException("Not logged in");
 	}
 	
-	let subsPage = requestPage(URL_SUB_CHANNELS_M, { "User-Agent": USER_AGENT_PHONE }, true);
-	let result = getInitialData(subsPage);
+	let subsPage = null;
+	let result = useBrowseApi() ? browseFeed("FEchannels", true, true) : null;
+	if(!result) {
+		subsPage = requestPage(URL_SUB_CHANNELS_M, { "User-Agent": USER_AGENT_PHONE }, true);
+		result = getInitialData(subsPage);
+	}
 
 	if(!result) {
 	    log(subsPage);
@@ -3758,8 +3958,9 @@ source.getUserSubscriptions = function() {
 				}
 			});
 		},
-		default() {
+		default(name) {
 			log("Failed to retrieve subscriptions page, wrong items found")
+			if(bridge.devSubmit) bridge.devSubmit("getUserSubscriptions - Unknown renderer: " + name, JSON.stringify(result));
 			return [];
 		}
 	});
@@ -6239,6 +6440,9 @@ class YTRequestModifier extends RequestModifier {
 				case "IOS":
 					headers["User-Agent"] = USER_AGENT_IOS;
 					break;
+				case "VISIONOS":
+					headers["User-Agent"] = USER_AGENT_VISIONOS;
+					break;
 				default:
 					headers["User-Agent"] = USER_AGENT_WINDOWS;
 					break;
@@ -6639,7 +6843,7 @@ function extractReelItemWatch_VideoAndContinuation(json) {
 	});
 	const endpointVideo = extractReelWatchEndpoint_Video(endpoint);
 
-	const metadataItems = json?.overlay?.reelPlayerOverlayRenderer?.metapanel?.reelMetapanelViewModel?.metadataItems ?? [];
+	let metadataItems = json?.overlay?.reelPlayerOverlayRenderer?.metapanel?.reelMetapanelViewModel?.metadataItems ?? json?.overlay?.reelPlayerOverlayRenderer?.playerOverlay?.reelPlayerOverlayViewModel?.metapanel?.reelMetapanelViewModel?.metadataItems ?? [];
 	for(let metadataItem of metadataItems) {
 		switchKey(metadataItem, {
 			reelChannelBarViewModel(renderer) {
@@ -7001,6 +7205,100 @@ function requestNext(body, useAuth = false, useMobile = false) {
 	}
 	return JSON.parse(resp.body);
 }
+const USE_BROWSE_API = false;
+function useBrowseApi() {
+	return USE_BROWSE_API;
+}
+function extractPlaylistIdFromUrl(url) {
+	const match = url.match(/[?&]list=([^&]+)/);
+	return (match) ? match[1] : null;
+}
+function extractChannelBrowseId(url) {
+	const match = removeQuery(url).match(REGEX_VIDEO_CHANNEL_URL);
+	if(!match || match.length != 3)
+		return null;
+	const id = match[2].split("/")[0];
+	return (id && id.startsWith("UC")) ? id : null;
+}
+function browseChannelTab(browseId, urlSuffix, useAuth = false) {
+	if(urlSuffix == URL_CHANNEL_FEATURED)
+		return browseChannel(browseId, null, useAuth);
+
+	const knownParams = CHANNEL_TAB_PARAMS[urlSuffix];
+	if(knownParams) {
+		const data = browseChannel(browseId, knownParams, useAuth);
+		if(extractBrowse_TabEndpointParams(data, urlSuffix)?.selected)
+			return data;
+		log("Known params for " + urlSuffix + " did not select the tab, discovering from channel root");
+	}
+
+	const root = browseChannel(browseId, null, useAuth);
+	const targetEndpoint = extractBrowse_TabEndpointParams(root, urlSuffix);
+	if(!targetEndpoint?.params)
+		return null;
+	CHANNEL_TAB_PARAMS[urlSuffix] = targetEndpoint.params;
+	return browseChannel(browseId, targetEndpoint.params, useAuth);
+}
+function extractBrowse_TabEndpointParams(browseData, urlSuffix) {
+	const renderer = browseData?.contents?.twoColumnBrowseResultsRenderer ??
+		browseData?.contents?.singleColumnBrowseResultsRenderer;
+	const tabs = renderer?.tabs ?? [];
+	for(let tab of tabs) {
+		const tabRenderer = tab.tabRenderer ?? tab.expandableTabRenderer;
+		if(!tabRenderer)
+			continue;
+		const tabUrl = tabRenderer?.endpoint?.commandMetadata?.webCommandMetadata?.url;
+		if(!tabUrl || !tabUrl.endsWith(urlSuffix))
+			continue;
+		return {
+			params: tabRenderer?.endpoint?.browseEndpoint?.params ?? null,
+			selected: !!tabRenderer.selected
+		};
+	}
+	return null;
+}
+function resolveBrowseId(url, useAuth = false) {
+	const clientContext = getClientContext(useAuth);
+	if(!clientContext?.INNERTUBE_CONTEXT || !clientContext?.INNERTUBE_API_KEY)
+		throw new ScriptException("Missing client context");
+
+	const body = {
+		context: clientContext.INNERTUBE_CONTEXT,
+		url: url
+	};
+	let headers = !bridge.isLoggedIn() ? {} : getAuthContextHeaders(false);
+	headers["Content-Type"] = "application/json";
+
+	const resolveUrl = URL_RESOLVE + "?key=" + clientContext.INNERTUBE_API_KEY + "&prettyPrint=false";
+	const resp = http.POST(resolveUrl, JSON.stringify(body), headers, useAuth);
+	throwIfCaptcha(resp);
+	if(!resp.isOk) {
+		if(bridge.devSubmit) bridge.devSubmit("resolveBrowseId - Failed [" + resp.code + "] for [" + url + "]", resp.body ?? "No body");
+		throw new ScriptException("Failed to resolve url [" + resp.code + "]");
+	}
+	const data = JSON.parse(resp.body);
+	return data?.endpoint?.browseEndpoint?.browseId ?? null;
+}
+function getChannelBrowseId(url, useAuth = false) {
+	const direct = extractChannelBrowseId(url);
+	if(direct)
+		return direct;
+	const browseId = resolveBrowseId(url, useAuth);
+	if(!browseId)
+		throw new ScriptException("No channel data found for: " + url);
+	return browseId;
+}
+function browseChannel(browseId, params, useAuth = false) {
+	const body = { browseId: browseId };
+	if(params)
+		body.params = params;
+	const data = requestBrowse(body, false, useAuth);
+	return (data?.contents) ? data : null;
+}
+function browseFeed(browseId, useAuth = false, useMobile = false) {
+	const data = requestBrowse({ browseId: browseId }, useMobile, useAuth);
+	return (data?.contents) ? data : null;
+}
 function requestBrowse(body, useMobile = false, useAuth = false, attempt = 0, pageId = null, clientMeta = null) {
 	const clientContext = getClientContext(useAuth);
 	if(!clientContext || !clientContext.INNERTUBE_CONTEXT || !clientContext.INNERTUBE_API_KEY)
@@ -7093,7 +7391,7 @@ function requestPage(url, headers, useAuth = false) {
 		return resp.body;
 	else throw new ScriptException("Failed to request page [" + resp.code + "]");
 }
-function requestInitialData(url, useMobile = false, useAuth = false, overrideHtml) {
+function requestInitialData(url, useMobile = false, useAuth = false, overrideHtml, devSubmitFailureName = undefined) {
 	let headers = {"Accept-Language": "en-US", "Cookie": "PREF=hl=en&gl=US" };
 	if(useMobile)
 		headers["User-Agent"] = USER_AGENT_TABLET;
@@ -7129,6 +7427,11 @@ function requestInitialData(url, useMobile = false, useAuth = false, overrideHtm
 		if(useAuth && html.length < 100000 && html.indexOf("accounts/answer/61416") > 0)
 			throw new ScriptLoginRequiredException("Cookies expired, please relog")
 		const initialData = getInitialData(html);
+
+
+		if(!overrideHtml && !initialData && devSubmitFailureName) {
+			if(bridge.devSubmit) bridge.devSubmit(devSubmitFailureName + " - Failed to get InitialData", (html) ? JSON.stringify(html) : "No html data!");
+		}
 		return initialData;
 	}
 	else throw new ScriptException("Failed to request page [" + resp.code + "]\n" + url + "\n");
@@ -7426,6 +7729,63 @@ function requestAndroidVRStreamingData(videoId, batch, visitorData, useLogin) {
 		return resp;
 	}
 }
+function requestVisionOSStreamingData(videoId, batch, visitorData, useLogin) {
+	const body = {
+		videoId: videoId,
+		cpn: "" + randomString(16),
+		contentCheckOk: "true",
+		racyCheckOn: "true",
+		context: {
+			client: {
+				"clientName": clients.VISIONOS.ContextClient.clientName,
+				"clientVersion": clients.VISIONOS.ContextClient.clientVersion,
+				"deviceMake": clients.VISIONOS.ContextClient.deviceMake,
+				"deviceModel": clients.VISIONOS.ContextClient.deviceModel,
+				//"platform": "MOBILE",
+				"osName": clients.VISIONOS.ContextClient.osName,
+				"osVersion": clients.VISIONOS.ContextClient.osVersion,
+				"hl": langDisplay,
+				"gl": langRegion,
+				"utcOffsetMinutes": 0
+			},
+			user: {
+				"lockedSafetyMode": false
+			}
+		}
+	};
+	const visitorToken = visitorData?.visitorData ?? visitorData?.dataSyncId;
+	if(visitorToken && !useLogin) {
+		body.context.client.visitorData = visitorToken;
+	}
+	else if(visitorData?.visitorDataLogin && useLogin){
+		body.context.client.visitorData = visitorData?.visitorDataLogin;
+	}
+	else if(visitorData?.dataSyncId && useLogin) {
+		body.context.client.datasyncId = visitorData?.dataSyncId;
+	}
+	const headers = {
+		"Content-Type": "application/json",
+		"User-Agent": USER_AGENT_VISIONOS,
+		"X-Goog-Api-Format-Version": "2",
+		"Accept-Language": "en-US, en;q=0.9"
+	};
+
+	const token = randomString(12);
+	const clientContext = getClientContext(false);
+	const url = URL_PLAYER +
+		"?key=" + clientContext.INNERTUBE_API_KEY +
+		"&prettyPrint=false" +
+		"&t=" + token +
+		"&id=" + videoId
+
+	if(batch) {
+		return batch.POST(url, JSON.stringify(body), headers, !!useLogin);
+	}
+	else {
+		const resp = http.POST(url, JSON.stringify(body), headers, !!useLogin);
+		return resp;
+	}
+}
 function requestTvHtml5EmbedStreamingData(videoId, sts, bgData, withLogin = false, batch) {
 	const body = {
 		videoId: videoId,
@@ -7518,14 +7878,23 @@ function getInitialData(html, useAuth = false) {
 	const clientContext = getClientContext(useAuth);
 
 	try {
-	const match = html.match(REGEX_INITIAL_DATA);
+		let initialDataRaw = null;
+		let initialDataRawCleaned = null;
+		const match = html.match(REGEX_INITIAL_DATA);
 		if(match) {
-			const initialDataRaw = match[1]
-			const initialDataRawCleaned = match[1].startsWith("'") && match[1].endsWith("'") ?
+			initialDataRaw = match[1]
+			initialDataRawCleaned = match[1].startsWith("'") && match[1].endsWith("'") ?
 				decodeHexEncodedString(match[1].substring(1, match[1].length - 1))
 					//TODO: Find proper decoding strat
 					.replaceAll("\\\\\"", "\\\"") : 
 				match[1];
+		}
+		else {
+			const match2 = html.match(REGEX_INITIAL_DATA2);
+			initialDataRawCleaned = match2[1];
+		}
+		
+		if(initialDataRaw || initialDataRawCleaned) {
 			let initialData = null;
 			try{
 				initialData = JSON.parse(initialDataRawCleaned);
@@ -7534,11 +7903,17 @@ function getInitialData(html, useAuth = false) {
 				console.log("Failed to parse initial data: ", initialDataRawCleaned);
 				log("Attempting initial data parsing using eval");
 				try {
-					if(!!_settings["showVerboseToasts"])
-						bridge.toast("Attempting eval to resolve initial data");
-					initialData = JSON.parse(eval(initialDataRaw));
-					console.log("Succesful initial data using eval", initialData);
-				log("Successful initial data parsing using eval");
+					if(initialDataRaw) {
+						if(!!_settings["showVerboseToasts"])
+							bridge.toast("Attempting eval to resolve initial data");
+						initialData = JSON.parse(eval(initialDataRaw));
+						console.log("Succesful initial data using eval", initialData);
+						log("Successful initial data parsing using eval");
+					}
+					else {
+						if(!!_settings["showVerboseToasts"])
+							bridge.toast("Failed to resolve initial data");
+					}
 				}
 				catch(ex) {
 					log("Failed to resolve initial data");
@@ -7999,6 +8374,14 @@ function extractVideoPage_VideoDetails(parentUrl, initialData, initialPlayerData
 
 					video.datetime = date;
 				}
+				
+				if(renderer.badges && renderer.badges.length) {
+					for(badge of renderer.badges) {
+						if(badge?.metadataBadgeRenderer?.label == "AI") {
+							video.isAI = true;
+						}
+					}
+				}
 			},
 			videoSecondaryInfoRenderer(renderer) {
 				if(renderer.owner.videoOwnerRenderer)
@@ -8072,14 +8455,12 @@ function getConvertedSubtitles(videoId, subRaw, contextData) {
 	const bgData = contextData?.bgData;
 	const pot = contextData.pot;
 	if (pot) {
-		bridge.toast("Subtitles using included POT");
 		if(subRaw.baseUrl && subRaw.baseUrl.startsWith("/api/"))
 			subRaw.baseUrl = URL_BASE + subRaw.baseUrl;
 		const subResp = http.GET(subRaw.baseUrl + "&pot=" + pot, {});
 		return (convertSubtitleResponse(subResp));
 	}
 	else if (canUse("Async") && bgData) {
-		bridge.toast("Subtitles using generated POT");
 		return new Promise((resolve, reject) => {
 			setTimeout(() => {
 				if (!didResolve) {
@@ -8092,7 +8473,6 @@ function getConvertedSubtitles(videoId, subRaw, contextData) {
 					bg.getTokenOrCreateCustom(videoId, (pot) => {
 						log("Botguard token to use (Subtitles): " + pot);
 						console.log("Botguard Token to use (Subtitles):", pot);
-						bridge.toast("Subtitles got POT");
 
 						if(subRaw.baseUrl && subRaw.baseUrl.startsWith("/api/"))
 							subRaw.baseUrl = URL_BASE + subRaw.baseUrl;
@@ -8112,7 +8492,6 @@ function getConvertedSubtitles(videoId, subRaw, contextData) {
 		});
 	}
 	else {
-		bridge.toast("Subtitles without POT");
 		log("Subtitles without POT (canUse:" + canUse("Async") + ", bgData: " + JSON.stringify(bgData) + ")")
 		const subResp = http.GET(subRaw.baseUrl, {});
 		return convertSubtitleResponse(subResp);
@@ -8492,6 +8871,120 @@ function extractABR_VideoDescriptor(initialPlayerData, jsUrl, clientConfig, pare
 				return source;
 			})).filter(x => x != null)
 	);
+}
+
+function extractUMP_VideoDescriptor(initialPlayerData, jsUrl, clientConfig, parentUrl, usedLogin, contextData) {
+	return extractUMP_VideoDescriptorAsync(initialPlayerData, jsUrl, clientConfig, parentUrl, usedLogin, contextData);
+}
+async function extractUMP_VideoDescriptorAsync(initialPlayerData, jsUrl, clientConfig, parentUrl, usedLogin, contextData) {
+	const abrStreamingUrl = (initialPlayerData?.streamingData?.serverAbrStreamingUrl)
+		? decryptUrlN(initialPlayerData.streamingData.serverAbrStreamingUrl, jsUrl, false)
+		: undefined;
+	if (!abrStreamingUrl) {
+		log("UMP descriptor skipped: no serverAbrStreamingUrl (isLive=" + (!!initialPlayerData?.videoDetails?.isLive || !!initialPlayerData?.videoDetails?.isLiveNow) + ")");
+		return undefined;
+	}
+
+	const ustreamerConfig = initialPlayerData?.playerConfig?.mediaCommonConfig?.mediaUstreamerRequestConfig?.videoPlaybackUstreamerConfig;
+	if (!ustreamerConfig) {
+		log("UMP descriptor skipped: no ustreamerConfig (isLive=" + (!!initialPlayerData?.videoDetails?.isLive || !!initialPlayerData?.videoDetails?.isLiveNow) + ")");
+		return undefined;
+	}
+
+	const adaptiveFormats = initialPlayerData.streamingData.adaptiveFormats || [];
+	const isLive = !!initialPlayerData?.videoDetails?.isLive || !!initialPlayerData?.videoDetails?.isLiveNow;
+
+	let duration = 0;
+	if (!isLive) {
+		if (initialPlayerData?.microformat?.playerMicroformatRenderer?.lengthSeconds)
+			duration = parseInt(initialPlayerData.microformat.playerMicroformatRenderer.lengthSeconds) || 0;
+		else if (initialPlayerData?.videoDetails?.lengthSeconds)
+			duration = parseInt(initialPlayerData.videoDetails.lengthSeconds) || 0;
+	}
+
+	const hasOriginal = !!(adaptiveFormats
+		.filter(x => x.mimeType.startsWith("audio/"))
+		.find(x => (x.audioTrack?.displayName?.toLowerCase()?.indexOf("original") ?? -1) >= 0));
+
+	function mapFormat(y) {
+		const isVideo = y.mimeType.startsWith("video/");
+		const codecs = (y.mimeType.indexOf('codecs="') >= 0)
+			? y.mimeType.substring(y.mimeType.indexOf('codecs="') + 8).slice(0, -1)
+			: "";
+		const container = (y.mimeType.indexOf(';') >= 0) ? y.mimeType.substring(0, y.mimeType.indexOf(';')) : y.mimeType;
+		if (!_settings.allow_av1 && codecs.startsWith("av01"))
+			return null;
+		return {
+			itag: y.itag,
+			lastModified: (y.lastModified != null) ? String(y.lastModified) : "0",
+			xtags: y.xtags,
+			mimeType: container,
+			codecs: codecs,
+			bitrate: y.bitrate ?? 0,
+			width: y.width ?? 0,
+			height: y.height ?? 0,
+			fps: y.fps ?? 0,
+			audioChannels: y.audioChannels ?? 0,
+			audioSampleRate: y.audioSampleRate ? parseInt(y.audioSampleRate) : 0,
+			language: isVideo ? undefined : ytLangIdToLanguage(y.audioTrack?.id),
+			original: isVideo ? undefined : (hasOriginal
+				? ((y.audioTrack?.displayName?.toLowerCase()?.indexOf("original") ?? -1) >= 0)
+				: (y.audioTrack?.audioIsDefault ?? false)),
+			isDrc: !!y.isDrc
+		};
+	}
+
+	const videoFormats = adaptiveFormats.filter(x => x.mimeType.startsWith("video/")).map(mapFormat).filter(x => x != null);
+	const audioFormats = adaptiveFormats.filter(x => x.mimeType.startsWith("audio/")).map(mapFormat).filter(x => x != null);
+	if (videoFormats.length === 0 && audioFormats.length === 0) {
+		log("UMP descriptor skipped: no video/audio formats");
+		return undefined;
+	}
+
+	const bestVideo = videoFormats.reduce((a, b) => ((b.height ?? 0) > (a.height ?? 0) ? b : a), videoFormats[0] ?? { width: 0, height: 0 });
+
+	const bgData = getBGDataFromClientConfig(clientConfig, usedLogin);
+	const useVideoIdPot = !!contextData?.playerConfig?.useVideoIdPot;
+	const videoId = contextData?.videoId ?? initialPlayerData?.videoDetails?.videoId ?? "";
+
+	const potState = { pot: getInitialPOTVideo(), pending: false };
+	function refreshPot(forceNew) {
+		if (potState.pending) return potState.promise;
+		potState.pending = true;
+		potState.promise = (useVideoIdPot
+			? tryGetPOTCustom(videoId, (pot) => pot, "UMP", forceNew)
+			: tryGetPOT(bgData, (pot) => pot, "UMP", forceNew))
+			.then((pot) => { if (pot) { potState.pot = pot; } potState.pending = false; return pot; },
+				(ex) => { potState.pending = false; log("UMP POT refresh failed: " + ex); return null; });
+		return potState.promise;
+	}
+
+	try {
+		await refreshPot(false);
+	} catch (ex) {
+		log("UMP initial POT failed: " + ex);
+	}
+
+	const source = new UMPSource({
+		name: "UMP " + ((bestVideo.height ?? 0) ? (bestVideo.height + "p") : "audio"),
+		url: abrStreamingUrl,
+		ustreamerConfig: ustreamerConfig,
+		videoId: videoId,
+		isLive: isLive,
+		duration: duration,
+		width: bestVideo.width ?? 0,
+		height: bestVideo.height ?? 0,
+		priority: true,
+		videoFormats: videoFormats,
+		audioFormats: audioFormats,
+		clientName: 1,
+		clientVersion: "2.20250923.08.00",
+		osName: "Windows",
+		osVersion: "10.0",
+		poToken: potState.pot
+	});
+
+	return new VideoSourceDescriptor([source]);
 }
 
 function extractAdaptiveFormats_VideoDescriptor_WithPOT(adaptiveSources, jsUrl, contextData, prefix, pot) {
@@ -9477,6 +9970,12 @@ function extractVideoLockupModel_Video(videoRenderer, contextData) {
 						date = (parsedDate.getTime() - parsedDate.getTimezoneOffset() * 60 * 1000) / 1000;
 						continue;
 					}
+					const premieres = partText.match(REGEX_PREMIERES);
+					if(premieres) {
+						const parsedDate = new Date(new Date(premieres[1]).getTime() + (7*60*60 * 1000)) //Converted from display US West timezone.
+						date = (parsedDate.getTime() - parsedDate.getTimezoneOffset() * 60 * 1000) / 1000;
+						continue;
+					}
 				}
 			}
 			//Viewcount
@@ -9566,6 +10065,7 @@ function extractVideoLockupModel_Video(videoRenderer, contextData) {
 			}
 		}
 		const title = extractText_String(videoRenderer.metadata?.lockupMetadataViewModel?.title);
+		
 		if(!title)
 			return null;
 
@@ -9946,6 +10446,8 @@ function convertIfShortUrl(url) {
 
 //#region Basic Extractors
 function extractText_String(item) {
+	if(item == null || item == undefined)
+		return null;
     if(typeof item === 'string')
         return item;
     if(item?.simpleText)
@@ -10146,7 +10648,7 @@ function extractDate_Timestamp(dateStr) {
 
 	let matchDate = dateStr.match(REGEX_DATE_HUMAN);
 	if(matchDate) return extractHumanDate_Timestamp(matchDate.slice(1));
-	matchDate = dateStr.match(REGEX_DATE_EU);
+	matchDate = dateStr.match(REGEX_DATE_US);
 	if(matchDate) return new Date(matchDate[0]).getTime() / 1000;
 	matchDate = dateStr.match(REGEX_DATE_EU);
 	if(matchDate) return new Date(matchDate[0]).getTime() / 1000;
@@ -10657,26 +11159,26 @@ function decryptUrlN(url, jsUrl, doLogging, outObj) {
 }
 function decodeCipher(cipher, jsUrl) {
 	if(!_cipherDecode[jsUrl])
-		throw new ScriptException("Cipher decoder was not available [" + jsUrl + "]");
+		throw new ScriptException("Cipher decoder was not available [" + getJsUrlHash(jsUrl) + "]");
 	try {
 		return _cipherDecode[jsUrl](cipher);
 	}
 	catch(ex) {
 		log("decryptSig failed: " + ex);
 	    if(bridge.devSubmit) bridge.devSubmit("decryptSig - failed due to: " + ex, "//" + jsUrl + "\n\n" + _jsUrlScripts[jsUrl]);
-		throw new ScriptException("decryptSig - failed due to: " + ex + "\n" + jsUrl);
+		throw new ScriptException("decryptSig - failed due to: " + ex + "\n" + getJsUrlHash(jsUrl));
 	}
 }
 function decryptN(encryptedN, jsUrl) {
 	if(!_nDecrypt[jsUrl])
-		throw new ScriptException("N Decryptor was not available [" + jsUrl + "]");
+		throw new ScriptException("N Decryptor was not available [" + getJsUrlHash(jsUrl) + "]");
 	try {
 		return _nDecrypt[jsUrl](encryptedN);
 	}
 	catch(ex) {
 		log("decryptN failed: " + ex);
 	    if(bridge.devSubmit) bridge.devSubmit("decryptN - failed due to: " + ex, "//" + jsUrl + "\n\n" + _jsUrlScripts[jsUrl]);
-		throw new ScriptException("decryptN - failed due to: " + ex + "\n" + jsUrl);
+		throw new ScriptException("decryptN - failed due to: " + ex + "\n" + getJsUrlHash(jsUrl));
 	}
 }
 function testCipher(hash, codeOverride) {
@@ -10693,7 +11195,7 @@ function testCipher(hash, codeOverride) {
 
 		const codeRaw = playerCodeResp.body;
 		if (!codeRaw || codeRaw.length < 100)
-			throw new ScriptException("No player code found?\n" + jsUrl);
+			throw new ScriptException("No player code found?\n" + getJsUrlHash(jsUrl));
 
 		prepareCipher(jsUrl, codeRaw);
 
@@ -10795,7 +11297,7 @@ function prepareCipher(jsUrl, codeOverride) {
 		codeUsed = playerCode;
 
 		if(!playerCode || !playerCode.length || playerCode.length < 100)
-			throw new ScriptException("No player code found?\n" + jsUrl);
+			throw new ScriptException("No player code found?\n" + getJsUrlHash(jsUrl));
 
 		_jsUrlScripts[jsUrl] = playerCode;
 
@@ -10825,7 +11327,7 @@ function prepareCipher(jsUrl, codeOverride) {
 			throw ex;
 		}
         if(bridge.devSubmit) bridge.devSubmit("prepareCipher - Failed to get Cipher due to: Error:" + ex + "\nMake sure you have the latest Youtube plugin version.\n" + jsUrl, codeUsed ?? "No code fetched");
-		throw new ScriptException("Failed to get Cipher due to: " + ex + "\n" + jsUrl);
+		throw new ScriptException("Failed to get Cipher due to: " + ex + "\n" + getJsUrlHash(jsUrl));
 	}
 }
 function prepareCipherPlayer(jsUrl, codeUsed, codeRaw) {
@@ -10833,8 +11335,8 @@ function prepareCipherPlayer(jsUrl, codeUsed, codeRaw) {
 			//bridge.toast("Falling back to virtualized player");
 			log("Using Cipher Player!!!");
 			const playerVirt = getVirtualizedPlayer(jsUrl, codeUsed, undefined, undefined, codeRaw);
-			_cipherDecode[jsUrl] = playerVirt.decryptSig ?? function(){throw "Not implemented (decryptSig) for " + jsUrl; }
-			_nDecrypt[jsUrl] = playerVirt.decryptN ?? function(){throw "Not implemented (decryptN) for " + jsUrl; }
+			_cipherDecode[jsUrl] = playerVirt.decryptSig ?? function(){throw "Not implemented (decryptSig) for " + getJsUrlHash(jsUrl); }
+			_nDecrypt[jsUrl] = playerVirt.decryptN ?? function(){throw "Not implemented (decryptN) for " + getJsUrlHash(jsUrl); }
 
 			const stsMatch = codeUsed.match(STS_REGEX);
 			console.log("stsMatch: " + stsMatch);
@@ -10974,7 +11476,7 @@ source.getVirtualizedPlayer = function(hash, codeOverride, extracts, noDecrypts)
 	}
 	console.log("Javascript Url: " + URL_BASE + jsUrl);
 	let playerCode = (codeOverride) ? codeOverride : playerCodeResp.body;
-
+	_jsUrlScripts[jsUrl] = playerCode;
 
 	let constantsMatch = playerCode.match(/var ([a-zA-Z_\$0-9]+)=(["'].+index.m3u8.+["']\.split\(.+\))/);
 	if (!constantsMatch) {
@@ -11026,11 +11528,11 @@ function findNDecryptorFunction(jsUrl, code, codeRaw) {
 		return nDecryptDescs[jsUrl];
 
 	if (!codeRaw)
-		throw new ScriptException("Remote n decryptor requires raw player code: " + jsUrl);
+		throw new ScriptException("Remote n decryptor requires raw player code: " + getJsUrlHash(jsUrl));
 
 	const solution = findRemoteSolution(jsUrl, codeRaw);
 	if (!(solution && solution.status === 1 && solution.solutionN))
-		throw new ScriptException("Remote n decryptor unavailable: " + jsUrl);
+		throw new ScriptException("Remote n decryptor unavailable: " + getJsUrlHash(jsUrl));
 
 	nDecryptDescs[jsUrl] = rewriteRemoteSolution(solution.solutionN);
 	return nDecryptDescs[jsUrl];
@@ -11068,9 +11570,6 @@ function rewriteRemoteSolution(solution) {
 	}
 }
 function findRemoteSolution(jsUrl, codeRaw) {
-	const jsUrlHashMatch = (/\/s\/player\/([a-zA-Z0-9]+)\//g).exec(jsUrl);
-	const jsUrlHash = (jsUrlHashMatch) ? jsUrlHashMatch[1] : jsUrl;
-
 	console.log("Using remote solver for " + jsUrl);
 	log("Using remote solver for " + jsUrl);
 
@@ -11079,7 +11578,7 @@ function findRemoteSolution(jsUrl, codeRaw) {
 		bridge.toast("Remote solution hash: " + md5Hash);
 	let solution = getRemoteSolution(md5Hash);
 	if(!solution)
-		throw new ScriptException("Failed to remote solve [" + jsUrlHash + "] no solution?");
+		throw new ScriptException("Failed to remote solve [" + md5Hash + "] no solution?");
 
 	if(solution.status == 99) {
 		log("Remote solver starting new job");
@@ -11093,8 +11592,8 @@ function findRemoteSolution(jsUrl, codeRaw) {
 			return solution;
 		case 2:
 			remoteSolutions[md5Hash] = undefined;
-			console.log("Failed to remote solve [" + jsUrlHash + "] cached: " + solution.error);
-			throw new ScriptException("Failed to remote solve [" + jsUrlHash + "] cached: " + solution.error);
+			console.log("Failed to remote solve [" + md5Hash + "] cached: " + solution.error);
+			throw new ScriptException("Failed to remote solve [" + md5Hash + "] cached: " + solution.error);
 		case 0:
 			for(let i = 0; i < 15; i++) {
 				log("Remote solver waiting..");
@@ -11106,23 +11605,20 @@ function findRemoteSolution(jsUrl, codeRaw) {
 						return newSolution;
 					case 2:
 						remoteSolutions[md5Hash] = undefined;
-						throw new ScriptException("Failed remote solver [" + jsUrlHash + "]:" + newSolution.error);
+						throw new ScriptException("Failed remote solver [" + md5Hash + "]:" + newSolution.error);
 					default:
 						continue;
 				}
 			}
-			console.log("Failed remote solver timed out [" + jsUrlHash + "]")
-			throw new ScriptException("Failed remote solver timed out [" + jsUrlHash + "]");
+			console.log("Failed remote solver timed out [" + md5Hash + "]")
+			throw new ScriptException("Failed remote solver timed out [" + md5Hash + "]");
 		default:
-			console.log("Failed remote solver invalid status code [" + jsUrlHash + "]")
-			throw new ScriptException("Failed remote solver invalid status code [" + jsUrlHash + "]");
+			console.log("Failed remote solver invalid status code [" + md5Hash + "]")
+			throw new ScriptException("Failed remote solver invalid status code [" + md5Hash + "]");
 	}
 }
 
 function startRemoteSolution(md5Hash, jsUrl, codeRaw) {
-	const jsUrlHashMatch = (/\/s\/player\/([a-zA-Z0-9]+)\//g).exec(jsUrl);
-	const jsUrlHash = (jsUrlHashMatch) ? jsUrlHashMatch[1] : jsUrl;
-
 	if(!!remoteSolutions[md5Hash] && remoteSolutions[md5Hash].status !== 0)
 		return remoteSolutions[md5Hash];
 	
@@ -11133,7 +11629,7 @@ function startRemoteSolution(md5Hash, jsUrl, codeRaw) {
 
 	if(jobResponse && jobResponse.isOk)
 		return JSON.parse(jobResponse.body);
-	throw new ScriptException("Failed to start remote solver [" + jsUrlHash + "] (" + jobResponse?.code + ")");
+	throw new ScriptException("Failed to start remote solver [" + md5Hash + "] (" + jobResponse?.code + ")");
 }
 function getFastCachedSolution(md5Hash) {
 	const response = http.GET(URL_SOLUTIONS + md5Hash, {}, false);
