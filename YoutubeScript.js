@@ -11292,7 +11292,7 @@ class UMPResponse {
 					case 35://Opcode35: Playbackcookie NEXT_REQUEST_POLICY
 						const opCode35 = pb.Opcode35_pb.Opcode35.deserializeBinary(segment);
 						this.playbackCookie = opCode35.getPlaybackcookie();
-						this.backOffTime = opCode35.getBackofftimems();
+						this.backOffTime = _settings.bypassUMPBackoff ? 0 : opCode35.getBackofftimems();
 						break;
 					case 36: //UStreamVideoAndFormatData?
 						break;

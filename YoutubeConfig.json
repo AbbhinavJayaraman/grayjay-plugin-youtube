@@ -404,6 +404,14 @@
 			"type": "Boolean",
 			"default": "true",
 			"isAdvanced": "true"
+		},
+		{
+			"variable": "bypassUMPBackoff",
+			"name": "Bypass UMP Backoff Delay",
+			"description": "Ignores the pacing delay YouTube asks for in UMP streams. May load faster, but increases the risk of being rate limited.",
+			"type": "Boolean",
+			"default": "false",
+			"isAdvanced": "true"
 		}
 	],
 

@@ -1,0 +1,5 @@
+# Line endings are stored as-is in this repository: YoutubeScript.js and both
+# config files use CRLF. Disable EOL conversion so a local core.autocrlf setting
+# cannot rewrite every line and bury a real change in a whole-file diff.
+*.js -text
+*.json -text
